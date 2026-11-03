@@ -1,0 +1,46 @@
+// game5's contract: an 8-puzzle. Eight numbered tiles slide around a 3x3
+// grid with one empty cell; nothing in it is 3D.
+//
+// Unlike game1/game2/game4, `tick` does nothing almost every frame — it only
+// acts on a fresh arrow-key edge. There is no "blank" row: the blank is
+// simply whichever of the nine cells no tile's `pos` currently occupies, so
+// the pool stays eight rows and the board stays nine cells with no second
+// bookkeeping of which is which.
+package shinra:game5@0.1.0;
+
+interface components {
+  use shinra:engine/types.{vec2, vec4};
+
+  /// One drawable rectangle, and the instance input of the only draw. `pos`
+  /// is the centre, in cell units; a tile's cell is recovered by inverting
+  /// the same row/col-to-position formula that placed it, so the position
+  /// IS the cell and there is no separate index to keep in sync.
+  record sprite { pos: vec2, size: vec2, tint: vec4, uv: vec4 }
+}
+
+/// The eight tiles. Row `i` holds tile value `i + 1`; the blank is never a
+/// row.
+interface pools {
+  use components.{sprite};
+
+  record tiles { s: sprite }
+}
+
+interface control {
+  /// The visible box, as half-extents around a centre — same shape as
+  /// game2/game4's `view`.
+  record view { half-w: f32, half-h: f32, cx: f32, cy: f32 }
+
+  /// The run in progress. `empty-row`/`empty-col` is the blank's cell, kept
+  /// here rather than recomputed every frame, since a slide only needs to
+  /// look at the blank's four neighbours. `solved` becomes 1 once every tile
+  /// sits on its home cell and the blank is at (2, 2); `rng` is a seed
+  /// advanced only by control, so a scramble is reproducible.
+  record run {
+    empty-row: u32,
+    empty-col: u32,
+    moves: u32,
+    solved: u32,
+    rng: u32,
+  }
+}

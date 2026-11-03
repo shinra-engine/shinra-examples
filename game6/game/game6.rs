@@ -65,6 +65,7 @@ pub extern "C" fn tick(frame: u32) -> u32 {
             if let Some(i) = next_stock(&cc) {
                 (*se_row::<Card>(&cc, i)).zone = ZONE_WASTE;
                 (*se_row::<Sprite>(&cs, i)).pos = WASTE_POS;
+                (*se_row::<Sprite>(&cs, i)).uv[2] = ZONE_WASTE as f32;
                 run.moves += 1;
             }
         }
@@ -77,6 +78,7 @@ pub extern "C" fn tick(frame: u32) -> u32 {
                 if rank == count + 1 {
                     (*se_row::<Card>(&cc, i)).zone = ZONE_FOUNDATION;
                     (*se_row::<Sprite>(&cs, i)).pos = foundation_pos(suit, count);
+                    (*se_row::<Sprite>(&cs, i)).uv[2] = ZONE_FOUNDATION as f32;
                     set_foundation_count(run, suit, count + 1);
                     run.moves += 1;
                 }
@@ -190,7 +192,11 @@ unsafe fn reset(run: &mut Run, cc: &Column, cs: &Column) {
             pos: STOCK_POS,
             size: CARD_SIZE,
             tint: suit_tint(suit),
-            uv: [suit as f32, rank as f32, 0.0, 0.0],
+            // `.z` carries zone: `DRAW_INSTANCED` binds one column
+            // (COL_SPRITE), and the render module needs face-down/face-up
+            // state that otherwise lives only in the `card` component's
+            // `zone` field — see render/table.rs.
+            uv: [suit as f32, rank as f32, ZONE_STOCK as f32, 0.0],
         };
     }
 }

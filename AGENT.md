@@ -22,43 +22,45 @@ rejected automatically if the engine checkout is dirty.
 
 ```
 game1/
-├── bundle/  data.rs  buffer.rs          both required
-├── process/ orbit.rs  spin.rs  breathe.rs
-├── render/  solid.rs  ghost.rs
-│            wgsl/vs.wgsl  wgsl/light.wgsl        shared: no sibling .rs
-│            solid/fs.wgsl                        private to solid.rs
-│            ghost/bodies.fs.wgsl  ghost/trail.fs.wgsl
-├── asset/   bunny.rs  teapot.rs  bunny/model.obj
-└── game/    game1.rs  showcase.rs
+├── contract.wit                                   the spec — required
+├── asset/   bunny.rs  quad.rs  teapot.rs  bunny/model.obj
+├── game/    game1.rs
+├── process/ orbit.rs  spin.rs  breathe.rs  math/mod.rs    shared: no sibling .rs
+└── render/  solid.rs  ghost.rs
+             solid/shader.wgsl                              private to solid.rs
+             ghost/shader.wgsl                               private to ghost.rs
 ```
+
+There is no `Cargo.toml` and no manifest — the tree is the configuration.
+There is also no `bundle/` folder and no `se::layouts!`/`se::buffers!`/
+`se::graph!`/`se::control!`/`se::assets!`/`se::stages!` macros: those were an
+earlier generation of this engine and are gone from `se` — using one now
+fails at `components!`'s `compile_error!`, which names the replacement. The
+contract is `contract.wit`; the only macros a module writes against are
+`#[se::stage]`, `#[se::pair]` and `se::asset!`. A game module (`game/*.rs`)
+and a render module (`render/*.rs`) are plain `extern "C" fn tick`/`record` —
+no macro, checked against the contract by the host at load time.
+
+`game1/` is the worked reference. Read it before writing anything.
 
 ## Shaders are `.wgsl` files, never strings in `.rs`
 
-WGSL lives in `.wgsl` files and is pulled in with `include_str!`. A `.wgsl`
-file is a source file inside a module, which is exactly what the layout rule
-already says about anything deeper than depth 1.
+WGSL lives in its own file inside the render module's private folder and is
+pulled in as bytes, not a Rust string literal, and linked into a custom
+section the host reads without instantiating anything:
 
 ```rust
-se::graph!("solid", |g| g.present("scene").pass("bodies", |p| p
-    .shader(concat!(
-        include_str!("wgsl/vs.wgsl"),      // shared across render/
-        include_str!("wgsl/light.wgsl"),
-        include_str!("solid/fs.wgsl"),     // private to solid.rs
-    ))
-    .color(&["scene"]).depth("depth").uniform_of("Camera")
-    .instanced("Sprite", "")));
+// render/solid.rs
+#[used]
+#[link_section = "se.wgsl"]
+static WGSL: [u8; include_bytes!("solid/shader.wgsl").len()] =
+    *include_bytes!("solid/shader.wgsl");
 ```
 
-Naming: `vs.wgsl` for a vertex stage, `fs.wgsl` for a fragment stage. When a
-module has more than one pass, prefix with the pass name —
-`bodies.fs.wgsl`, `trail.fs.wgsl`. Never put WGSL in a Rust string literal.
-
-A folder named after a sibling `.rs` is private to it (`render/solid/`); one
-without is shared across the category (`render/wgsl/`, reached as
-`crate::render::wgsl`). There is no Cargo.toml and no manifest — the tree is
-the configuration.
-
-`game1/` is the worked reference. Read it before writing anything.
+One `shader.wgsl` per render module is the current convention. A folder named
+after a sibling `.rs` is private to it (`render/solid/`); one without is
+shared across the category (`process/math/`, reached as
+`crate::process::math`).
 
 ## Build and check
 
@@ -68,18 +70,19 @@ export SHINRA_ENGINE=/abs/path/to/shinra-engine     # set in the hive .env
 "$SHINRA_ENGINE/target/debug/shinra" shot  <game> -n 3 --size 100x56 > /tmp/x.ppm
 ```
 
-`build` compiles every module that exists, even when the bundle is not
-complete yet — so **your module is checkable the moment you write it**, before
-the rest of its story lands. It prints what the bundle still needs and exits 0.
-That note is expected while a bundle is being written; it is not a failure and
+`build` compiles every module that exists, even when the game is not complete
+yet — so **your module is checkable the moment you write it**, before the
+rest of its story lands. It prints what the game still needs and exits 0.
+That note is expected while a game is being written; it is not a failure and
 it is not something for you to fix by inventing the missing modules.
 
-`shot` needs a complete bundle (a `render/` and a `game/` module). If yours is
-not complete yet, `build` is the whole of your verification — say so and stop.
-Never go reverse-engineering the engine's `rustc` invocation to work around
-this; if `build` cannot check your file, that is a tooling gap to report.
+`shot` needs a complete game (at least a `render/` and a `game/` module). If
+yours is not complete yet, `build` is the whole of your verification — say so
+and stop. Never go reverse-engineering the engine's `rustc` invocation to work
+around this; if `build` cannot check your file, that is a tooling gap to
+report.
 
-When the bundle is complete: exit 0, **zero** `Validation Error` lines on
+When the game is complete: exit 0, **zero** `Validation Error` lines on
 stderr, and a frame that is not one flat colour. `SE_DUMP_WGSL=/tmp/wgsl`
 writes each pass's generated shader when a pass misbehaves.
 
@@ -87,13 +90,20 @@ Do not run `cargo` in the engine repo. The `shinra` binary is already built.
 
 ## Things that will bite you
 
-- A `.so` loses its `static`s when it is hot-swapped. State that must survive
-  is a **component**.
-- `start` runs again after a reload, so it must **reconcile**, never blindly
-  spawn.
-- A stage cannot spawn, cannot read assets, and cannot reach an entity outside
-  its signature. That is deliberate.
+- A module loses its `static`s when it is hot-swapped. State that must survive
+  is a **component or control var**.
+- There is no separate `start` entry point. `tick` runs again after every
+  reload exactly as on a normal frame, so reconciliation — compare what should
+  exist against what does — happens inline in `tick`, idempotently, never as
+  a blind spawn.
+- A stage cannot spawn, cannot read assets, and cannot reach a row outside its
+  signature. That is deliberate.
 - Shader-visible fields must be `f32/i32/u32` and must not be WGSL reserved
   words (`target`, `filter`, `sampler`, …). The engine names the offender.
-- Uniform fields arrive as `vec4`: write `u.fov.x`, `u.eye.xyz`.
-- A sampled buffer read is always the **previous** frame.
+- Modules share nothing across categories, not even constants: a kind id used
+  by both a `game/*.rs` and a `process/*.rs` is declared separately in each,
+  on purpose — do not try to factor it into a shared crate.
+- The engine's render replay is single-pass today. There is no sampled
+  previous-frame buffer, so a feedback/trail effect is not currently
+  expressible in a render module — that is a missing primitive, not something
+  to fake by writing to the current frame's own target.

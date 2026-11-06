@@ -1,0 +1,39 @@
+// game7's contract: one body bouncing left-right at constant speed between
+// two bounds, with a flat mirror below it sampling the previous frame
+// (story-277's candidate B). No input is read — there is nothing here for a
+// player to drive — so unlike every earlier game, `control` never changes
+// after the one-shot seed on frame 0.
+package shinra:game7@0.1.0;
+
+interface components {
+  use shinra:engine/types.{vec3, vec4};
+
+  /// Where the body is, and what it is drawn as. Same shape as game1's
+  /// `transform` — there is no shared engine-level transform type to import,
+  /// so every game declares its own.
+  record transform { pos: vec3, rot: vec4, scale: vec3, kind: u32 }
+}
+
+/// The one body. A single-row pool, like game5's `tiles`: the row count
+/// never changes, so `game/game7.rs` sets it directly rather than
+/// reconciling it against a roster control var.
+interface pools {
+  use components.{transform};
+
+  record bodies { t: transform }
+}
+
+/// The control var set. `motion` is the bounce stage's own state (cut in a
+/// later task of this story); `view` frames the scene for the render
+/// module. `game/game7.rs` seeds both once on frame 0 and never touches
+/// them again — advancing `motion.pos-x` every frame is the data
+/// pipeline's business, not control's.
+interface control {
+  /// `pos-x` is the body's current x; `speed`/`bound` are the fixed
+  /// bounce parameters the next task's stage reads to advance it.
+  record motion { pos-x: f32, speed: f32, bound: f32 }
+
+  /// The visible box, as half-extents around a centre — same shape as
+  /// game2/game4/game5's `view`.
+  record view { half-w: f32, half-h: f32, cx: f32, cy: f32 }
+}

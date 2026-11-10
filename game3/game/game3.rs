@@ -7,6 +7,7 @@
 use crate::*;
 
 mod cast;
+mod glyph;
 mod parse;
 mod reader;
 
@@ -87,7 +88,11 @@ pub extern "C" fn tick(frame: u32) -> u32 {
         line.len = c.len;
         line.elapsed = c.elapsed;
 
-        cast::write(script.cast());
+        let cast_n = script.cast();
+        cast::write(cast_n);
+        let text = script.line(line.index).map(|s| s.text).unwrap_or("");
+        let total = glyph::write(cast_n, text, line.revealed, stage.fade);
+        (*se_pool_mut(arena::POOL_SPRITES)).len = total;
         0
     }
 }

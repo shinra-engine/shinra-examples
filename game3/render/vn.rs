@@ -1,12 +1,32 @@
-//! The visual-novel look: one instanced draw over every sprite in the pool.
+//! The visual-novel look: one instanced draw over every sprite in the pool,
+//! kind-branched for actor (0), box (1) and glyph (2) rows alike — one
+//! `vs_main`/`fs_main` pair, since `se-gpu`'s pipeline builder always asks a
+//! shader module for literally those two entry points (see
+//! `game7/render/mirror.rs`'s header comment for why a `DRAW_FULLSCREEN`
+//! command cannot share this module's instanced pipeline).
 
 use crate::render::*;
 use crate::*;
 
+/// `vn/shader.wgsl` followed by `vn/font.wgsl`, concatenated here rather
+/// than linked as two `se.wgsl` statics (section-concatenation order across
+/// statics isn't a guarantee this crate wants to lean on). `font.wgsl`
+/// itself is unchanged — only `fn`/`const` declarations, so appending its
+/// text after the entry points above is a plain textual include.
+const WGSL_SRC: &str = concat!(include_str!("vn/shader.wgsl"), include_str!("vn/font.wgsl"));
+
 #[used]
 #[link_section = "se.wgsl"]
-static WGSL: [u8; include_bytes!("vn/shader.wgsl").len()] =
-    *include_bytes!("vn/shader.wgsl");
+static WGSL: [u8; WGSL_SRC.len()] = {
+    let src = WGSL_SRC.as_bytes();
+    let mut out = [0u8; WGSL_SRC.len()];
+    let mut i = 0;
+    while i < src.len() {
+        out[i] = src[i];
+        i += 1;
+    }
+    out
+};
 
 
 #[no_mangle]

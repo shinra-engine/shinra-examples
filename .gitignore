@@ -12,4 +12,6 @@ target/shinra/
 .DS_Store
 .claude/
 vscode-ext/out/
-vscode-ext/node_modules/
+vscode-ext/node_modules/_engine/
+_site/
+target/

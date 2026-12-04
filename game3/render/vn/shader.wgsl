@@ -98,6 +98,9 @@ fn vs_main(@builtin(vertex_index) vi: u32, inst: SpriteInstance) -> VsOut {
 @fragment
 fn fs_main(i: VsOut) -> @location(0) vec4<f32> {
     let p = i.quad;
+    // Derivatives must be taken in uniform control flow, so before any branch.
+    // A browser's WGSL compiler refuses them inside one.
+    let quad_width = fwidth(i.quad);
 
     if (i.kind == 0u) {
         // A head over a body, unioned.
@@ -160,7 +163,8 @@ fn fs_main(i: VsOut) -> @location(0) vec4<f32> {
         // `fwidth` stands in for the deleted `text.vs.wgsl`'s precomputed
         // per-instance `fuzz`: both are cells-per-pixel, and the derivative
         // gets there without this module adding a varying for it.
-        let px = fwidth(cell) * 0.5;
+        // `cell` is linear in the quad, so its fwidth is the quad's, scaled.
+        let px = quad_width * 0.5 * grid * 0.5;
         let d = px * 0.25;
         var ink = font_ink(idx, cell + vec2<f32>(-d.x, -d.y * 0.5));
         ink += font_ink(idx, cell + vec2<f32>(d.x * 0.5, -d.y));

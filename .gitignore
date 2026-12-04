@@ -1,3 +1,4 @@
+_engine
 *.vsix
 *.patch
 *.patch.log
@@ -12,6 +13,6 @@ target/shinra/
 .DS_Store
 .claude/
 vscode-ext/out/
-vscode-ext/node_modules/_engine/
+vscode-ext/node_modules/
 _site/
 target/
